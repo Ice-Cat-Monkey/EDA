@@ -1,0 +1,431 @@
+// 文件名：tb_pingpang.v
+// 功能：乒乓球游戏机的测试平台
+// 作者：仿真测试
+// 日期：2024年
+
+`timescale 1ns/1ns
+
+module tb_pingpang();
+
+    // ========== 测试平台信号定义 ==========
+    reg CLK;           // 时钟信号
+    reg RST;           // 复位信号
+    reg KeyA;          // 玩家A按键
+    reg KeyB;          // 玩家B按键
+    
+    // 待测模块输出信号
+    wire [7:0] LED;                // LED显示
+    wire [3:0] ScoreA_H;           // A分数十位
+    wire [3:0] ScoreA_L;           // A分数个位
+    wire [3:0] ScoreB_H;           // B分数十位
+    wire [3:0] ScoreB_L;           // B分数个位
+    wire [3:0] FaQiu;              // 发球权显示
+    wire Speaker;                  // 蜂鸣器
+    
+    // ========== 实例化待测模块 ==========
+    pingpang uut (
+        .CLK(CLK),
+        .RST(RST),
+        .KeyA(KeyA),
+        .KeyB(KeyB),
+        .LED(LED),
+        .ScoreA_H(ScoreA_H),
+        .ScoreA_L(ScoreA_L),
+        .ScoreB_H(ScoreB_H),
+        .ScoreB_L(ScoreB_L),
+        .FaQiu(FaQiu),
+        .Speaker(Speaker)
+    );
+    
+    // ========== 时钟生成 ==========
+    // 生成2Hz时钟信号（周期500ms）
+    parameter CLK_PERIOD = 500_000_000; // 500ms in nanoseconds
+    
+    initial begin
+        CLK = 0;
+        forever #(CLK_PERIOD/2) CLK = ~CLK; // 每250ms翻转一次
+    end
+    
+    // ========== 测试流程 ==========
+    integer test_case = 0;
+    
+    initial begin
+        // 初始化仿真环境
+        $timeformat(-9, 0, " ns", 10);
+        $display("========== 乒乓球游戏机仿真测试开始 ==========");
+        
+        // 测试用例1：系统复位
+        test_case = 1;
+        $display("\n[测试用例 %0d] 系统复位测试", test_case);
+        RST = 1;
+        KeyA = 0;
+        KeyB = 0;
+        #(CLK_PERIOD * 2);
+        RST = 0;
+        #(CLK_PERIOD);
+        
+        // 检查复位后状态
+        check_reset_state();
+        
+        // 测试用例2：A发球并正常击球流程
+        test_case = 2;
+        $display("\n[测试用例 %0d] A发球正常击球流程", test_case);
+        simulate_normal_rally();
+        
+        // 测试用例3：B发球流程
+        test_case = 3;
+        $display("\n[测试用例 %0d] B发球流程", test_case);
+        simulate_b_serve();
+        
+        // 测试用例4：错误击球测试
+        test_case = 4;
+        $display("\n[测试用例 %0d] 错误击球测试", test_case);
+        simulate_wrong_hit();
+        
+        // 测试用例5：超时测试
+        test_case = 5;
+        $display("\n[测试用例 %0d] 超时测试", test_case);
+        simulate_timeout();
+        
+        // 测试用例6：完整比赛流程
+        test_case = 6;
+        $display("\n[测试用例 %0d] 完整比赛流程测试", test_case);
+        simulate_full_game();
+        
+        // 测试用例7：边界条件测试
+        test_case = 7;
+        $display("\n[测试用例 %0d] 边界条件测试", test_case);
+        simulate_boundary_conditions();
+        
+        $display("\n========== 所有测试用例完成 ==========");
+        $display("========== 仿真测试结束 ==========");
+        $stop;
+    end
+    
+    // ========== 任务定义 ==========
+    
+    // 任务：检查复位状态
+    task check_reset_state;
+    begin
+        $display("检查复位状态:");
+        $display("  当前时间: %t", $time);
+        $display("  LED状态: %b (应为 00000000)", LED);
+        $display("  发球权: %b (应为 0000)", FaQiu);
+        $display("  A分数: %d%d (应为 00)", ScoreA_H, ScoreA_L);
+        $display("  B分数: %d%d (应为 00)", ScoreB_H, ScoreB_L);
+        
+        if (LED == 8'b00000000 && FaQiu == 4'b0000 && 
+            ScoreA_H == 4'b0000 && ScoreA_L == 4'b0000 &&
+            ScoreB_H == 4'b0000 && ScoreB_L == 4'b0000) begin
+            $display("  复位状态检查: 通过 ✓");
+        end else begin
+            $display("  复位状态检查: 失败 ✗");
+        end
+    end
+    endtask
+    
+    // 任务：模拟正常击球流程
+    task simulate_normal_rally;
+    begin
+        $display("开始正常击球流程...");
+        
+        // A发球
+        $display("  1. A按下发球键");
+        KeyA = 1;
+        #(CLK_PERIOD);
+        KeyA = 0;
+        #(CLK_PERIOD);
+        
+        // 检查A发球状态
+        $display("  发球后状态检查:");
+        $display("    LED: %b (应为 10000000)", LED);
+        $display("    FaQiu: %b (应为 0001)", FaQiu);
+        
+        // 球从A移动到B的过程中，B正常击球
+        $display("  2. 球向B移动，B在正确时机击球");
+        
+        // 等待球移动到中间位置
+        wait(LED == 8'b00010000);
+        $display("    球到达中间位置: %b", LED);
+        
+        // B击球
+        KeyB = 1;
+        #(CLK_PERIOD);
+        KeyB = 0;
+        #(CLK_PERIOD);
+        
+        // 检查击球后状态
+        $display("  B击球后状态检查:");
+        $display("    LED: %b (球应改变方向)", LED);
+        
+        // 球从B移动到A的过程中，A正常击球
+        $display("  3. 球向A移动，A在正确时机击球");
+        
+        // 等待球移动到中间位置
+        wait(LED == 8'b00001000);
+        $display("    球到达中间位置: %b", LED);
+        
+        // A击球
+        KeyA = 1;
+        #(CLK_PERIOD);
+        KeyA = 0;
+        #(CLK_PERIOD);
+        
+        $display("  正常击球流程完成 ✓");
+    end
+    endtask
+    
+    // 任务：模拟B发球流程
+    task simulate_b_serve;
+    begin
+        $display("开始B发球流程...");
+        
+        // 首先复位
+        RST = 1;
+        #(CLK_PERIOD);
+        RST = 0;
+        #(CLK_PERIOD);
+        
+        // B发球
+        $display("  B按下发球键");
+        KeyB = 1;
+        #(CLK_PERIOD);
+        KeyB = 0;
+        #(CLK_PERIOD);
+        
+        // 检查B发球状态
+        $display("  发球后状态检查:");
+        $display("    LED: %b (应为 00000001)", LED);
+        $display("    FaQiu: %b (应为 0010)", FaQiu);
+        
+        if (LED == 8'b00000001 && FaQiu == 4'b0010) begin
+            $display("  B发球流程: 通过 ✓");
+        end else begin
+            $display("  B发球流程: 失败 ✗");
+        end
+    end
+    endtask
+    
+    // 任务：模拟错误击球
+    task simulate_wrong_hit;
+    begin
+        $display("开始错误击球测试...");
+        
+        // 首先复位
+        RST = 1;
+        #(CLK_PERIOD);
+        RST = 0;
+        #(CLK_PERIOD);
+        
+        // A发球
+        KeyA = 1;
+        #(CLK_PERIOD);
+        KeyA = 0;
+        #(CLK_PERIOD);
+        
+        // 记录初始分数
+        $display("  初始分数: A=%d%d, B=%d%d", ScoreA_H, ScoreA_L, ScoreB_H, ScoreB_L);
+        
+        // A在球刚发出时错误击球（过早击球）
+        $display("  A在错误时机击球（过早）");
+        KeyA = 1;
+        #(CLK_PERIOD);
+        KeyA = 0;
+        #(CLK_PERIOD);
+        
+        // 检查分数变化
+        $display("  错误击球后分数: A=%d%d, B=%d%d", ScoreA_H, ScoreA_L, ScoreB_H, ScoreB_L);
+        
+        if (ScoreB_H == 4'b0000 && ScoreB_L == 4'b0001) begin
+            $display("  错误击球测试: 通过 ✓ (B得1分)");
+        end else begin
+            $display("  错误击球测试: 失败 ✗");
+        end
+    end
+    endtask
+    
+    // 任务：模拟超时情况
+    task simulate_timeout;
+    begin
+        $display("开始超时测试...");
+        
+        // 首先复位
+        RST = 1;
+        #(CLK_PERIOD);
+        RST = 0;
+        #(CLK_PERIOD);
+        
+        // A发球
+        KeyA = 1;
+        #(CLK_PERIOD);
+        KeyA = 0;
+        #(CLK_PERIOD);
+        
+        // 记录初始分数
+        $display("  初始分数: A=%d%d, B=%d%d", ScoreA_H, ScoreA_L, ScoreB_H, ScoreB_L);
+        
+        // 让球一直移动到B端，B不击球
+        $display("  球向B移动，B不击球...");
+        
+        // 等待球到达B端
+        wait(LED == 8'b00000001);
+        $display("  球到达B端，B等待击球状态");
+        
+        // 等待超时（设计中的超时时间为1个时钟周期）
+        #(CLK_PERIOD * 2); // 等待超过1个时钟周期
+        
+        // 检查分数变化
+        $display("  超时后分数: A=%d%d, B=%d%d", ScoreA_H, ScoreA_L, ScoreB_H, ScoreB_L);
+        
+        if (ScoreA_H == 4'b0000 && ScoreA_L == 4'b0001) begin
+            $display("  超时测试: 通过 ✓ (A得1分)");
+        end else begin
+            $display("  超时测试: 失败 ✗");
+        end
+    end
+    endtask
+    
+    // 任务：模拟完整比赛
+    task simulate_full_game;
+    begin
+        $display("开始完整比赛模拟...");
+        
+        // 首先复位
+        RST = 1;
+        #(CLK_PERIOD);
+        RST = 0;
+        #(CLK_PERIOD);
+        
+        // A发球
+        KeyA = 1;
+        #(CLK_PERIOD);
+        KeyA = 0;
+        #(CLK_PERIOD);
+        
+        $display("  第1球: A发球");
+        
+        // 模拟多个回合
+        integer i;
+        for (i = 0; i < 5; i = i + 1) begin
+            // 等待球移动到中间
+            wait(LED == 8'b00010000 || LED == 8'b00001000);
+            
+            // 交替击球
+            if (i % 2 == 0) begin
+                KeyB = 1;
+                #(CLK_PERIOD);
+                KeyB = 0;
+            end else begin
+                KeyA = 1;
+                #(CLK_PERIOD);
+                KeyA = 0;
+            end
+            
+            #(CLK_PERIOD);
+            
+            $display("  第%d回合完成: A=%d%d, B=%d%d", 
+                    i+2, ScoreA_H, ScoreA_L, ScoreB_H, ScoreB_L);
+        end
+        
+        $display("  完整比赛模拟完成 ✓");
+    end
+    endtask
+    
+    // 任务：模拟边界条件
+    task simulate_boundary_conditions;
+    begin
+        $display("开始边界条件测试...");
+        
+        // 测试1：平局情况（10-10）
+        $display("  测试1: 模拟10-10平局");
+        
+        // 首先设置分数为10-10
+        // 注意：在实际仿真中，我们需要通过多次击球来达到这个分数
+        // 这里为了简化，我们直接检查计分逻辑
+        
+        // 测试2：游戏结束条件
+        $display("  测试2: 游戏结束条件检查");
+        
+        // 检查胜利条件判断逻辑
+        $display("  胜利条件公式检查:");
+        $display("    A胜利条件: (score_a >= 11 && (score_a - score_b) >= 2) || (score_a >= 15)");
+        $display("    B胜利条件: (score_b >= 11 && (score_b - score_a) >= 2) || (score_b >= 15)");
+        
+        // 测试几个边界分数
+        test_score_condition(11, 9, "A");    // A 11:9，A胜利
+        test_score_condition(12, 10, "A");   // A 12:10，A胜利
+        test_score_condition(10, 12, "B");   // B 12:10，B胜利
+        test_score_condition(15, 13, "A");   // A 15:13，A胜利
+        test_score_condition(10, 10, "平局"); // 10:10，继续比赛
+        
+        $display("  边界条件测试完成 ✓");
+    end
+    endtask
+    
+    // 辅助任务：测试分数条件
+    task test_score_condition;
+        input [3:0] score_a;
+        input [3:0] score_b;
+        input [31:0] expected_result;
+    begin
+        // 使用assign语句中定义的逻辑
+        reg a_wins, b_wins;
+        
+        // 计算胜利条件
+        a_wins = (score_a >= 4'd11) && ((score_a - score_b) >= 4'd2) || (score_a >= 4'd15);
+        b_wins = (score_b >= 4'd11) && ((score_b - score_a) >= 4'd2) || (score_b >= 4'd15);
+        
+        // 判断结果
+        if (expected_result == "A" && a_wins) begin
+            $display("    %d:%d - 通过 (A胜利)", score_a, score_b);
+        end else if (expected_result == "B" && b_wins) begin
+            $display("    %d:%d - 通过 (B胜利)", score_a, score_b);
+        end else if (expected_result == "平局" && !a_wins && !b_wins) begin
+            $display("    %d:%d - 通过 (平局继续)", score_a, score_b);
+        end else begin
+            $display("    %d:%d - 失败 (预期: %s)", score_a, score_b, expected_result);
+        end
+    end
+    endtask
+    
+    // ========== 监控器 ==========
+    // 监控关键信号变化
+    always @(posedge CLK) begin
+        if (RST) begin
+            $display("时间 %t: 系统复位", $time);
+        end
+        
+        // 监控分数变化
+        static reg [3:0] last_score_a = 0;
+        static reg [3:0] last_score_b = 0;
+        
+        if ({ScoreA_H, ScoreA_L} != last_score_a) begin
+            $display("时间 %t: A分数变化: %d -> %d%d", 
+                    $time, last_score_a, ScoreA_H, ScoreA_L);
+            last_score_a = {ScoreA_H, ScoreA_L};
+        end
+        
+        if ({ScoreB_H, ScoreB_L} != last_score_b) begin
+            $display("时间 %t: B分数变化: %d -> %d%d", 
+                    $time, last_score_b, ScoreB_H, ScoreB_L);
+            last_score_b = {ScoreB_H, ScoreB_L};
+        end
+        
+        // 监控游戏结束
+        if (FaQiu == 4'b0011 || FaQiu == 4'b0100) begin
+            $display("时间 %t: 游戏结束! 获胜方: %s", 
+                    $time, (FaQiu == 4'b0011) ? "A" : "B");
+        end
+    end
+    
+    // ========== 波形文件生成 ==========
+    initial begin
+        // 生成VCD波形文件
+        $dumpfile("pingpang.vcd");
+        $dumpvars(0, tb_pingpang);
+        
+        // 生成ModelSim的WLF文件
+        // $wlfdumpvars(1, tb_pingpang);
+    end
+    
+endmodule

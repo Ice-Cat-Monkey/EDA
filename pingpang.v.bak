@@ -1,0 +1,259 @@
+module PingPang
+(
+    input CLK, RST, KeyA, KeyB,
+    output reg [7:0] LED,
+    output reg [3:0] ScoreA_H, ScoreA_L, ScoreB_H, ScoreB_L, FaQiu,
+    output reg Speaker
+);
+    
+    // 状态定义
+    reg [2:0] State, NextState;
+    reg [7:0] NextLED;
+    reg [3:0] NextFaQiu;
+    reg [3:0] score_a, score_b;
+    reg NextSpeaker;
+    
+    // 计时器用于接球判断（0.5秒）
+    reg [7:0] timer;
+    reg timer_enable;
+    
+    parameter 
+        s0 = 3'b000,  // 复位/确定发球权
+        s1 = 3'b001,  // A发球
+        s2 = 3'b010,  // 球从A向B移动
+        s3 = 3'b011,  // 判断B是否接球
+        s4 = 3'b100,  // B发球
+        s5 = 3'b101,  // 球从B向A移动
+        s6 = 3'b110;  // 判断A是否接球
+
+    // 状态寄存器更新
+    always @(posedge CLK or posedge RST)
+    begin
+        if (RST) begin
+            State <= s0;
+            LED <= 8'b00000000;
+            FaQiu <= 4'b0000;
+            ScoreA_H <= 4'b0000;
+            ScoreA_L <= 4'b0000;
+            ScoreB_H <= 4'b0000;
+            ScoreB_L <= 4'b0000;
+            Speaker <= 1'b0;
+            timer <= 8'b0;
+            timer_enable <= 1'b0;
+        end
+        else begin
+            State <= NextState;
+            LED <= NextLED;
+            FaQiu <= NextFaQiu;
+            Speaker <= NextSpeaker;
+            
+            // 计时器逻辑
+            if (timer_enable) begin
+                if (timer < 8'd50) // 假设50个时钟周期为0.5秒
+                    timer <= timer + 1;
+                else
+                    timer_enable <= 1'b0;
+            end
+            else begin
+                timer <= 8'b0;
+            end
+        end
+    end
+
+    // 分数显示更新
+    always @(posedge CLK or posedge RST)
+    begin
+        if (RST) begin
+            score_a <= 0;
+            score_b <= 0;
+        end
+        else begin
+            // 检测是否有一方达到11分
+            if (score_a == 4'b1011 || score_b == 4'b1011) begin
+                score_a <= 0;
+                score_b <= 0;
+            end
+            
+            // 根据状态更新分数
+            case(State)
+                s0: begin
+                    score_a <= 0;
+                    score_b <= 0;
+                end
+                // 其他状态的分数更新在组合逻辑中处理
+            endcase
+        end
+    end
+
+    // 数码管显示译码
+    always @(posedge CLK) begin
+        case(score_a)
+            4'd0:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0000};
+            4'd1:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0001};
+            4'd2:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0010};
+            4'd3:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0011};
+            4'd4:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0100};
+            4'd5:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0101};
+            4'd6:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0110};
+            4'd7:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0111};
+            4'd8:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b1000};
+            4'd9:  {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b1001};
+            4'd10: {ScoreA_H, ScoreA_L} <= {4'b0001, 4'b0000};
+            4'd11: {ScoreA_H, ScoreA_L} <= {4'b0001, 4'b0001};
+            default: {ScoreA_H, ScoreA_L} <= {4'b0000, 4'b0000};
+        endcase
+        
+        case(score_b)
+            4'd0:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0000};
+            4'd1:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0001};
+            4'd2:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0010};
+            4'd3:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0011};
+            4'd4:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0100};
+            4'd5:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0101};
+            4'd6:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0110};
+            4'd7:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0111};
+            4'd8:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b1000};
+            4'd9:  {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b1001};
+            4'd10: {ScoreB_H, ScoreB_L} <= {4'b0001, 4'b0000};
+            4'd11: {ScoreB_H, ScoreB_L} <= {4'b0001, 4'b0001};
+            default: {ScoreB_H, ScoreB_L} <= {4'b0000, 4'b0000};
+        endcase
+    end
+
+    // 组合逻辑：状态转移和输出控制
+    always @(*) begin
+        // 默认值
+        NextState = State;
+        NextLED = LED;
+        NextFaQiu = FaQiu;
+        NextSpeaker = 1'b0;
+        
+        case(State)
+            s0: begin // 初始化状态，确定发球权
+                NextLED = 8'b00000000;
+                NextFaQiu = 4'b0000;
+                if (KeyA && !KeyB) begin
+                    NextState = s1; // A发球
+                    NextFaQiu = 4'b0001;
+                    NextSpeaker = 1'b1;
+                end
+                else if (KeyB && !KeyA) begin
+                    NextState = s4; // B发球
+                    NextFaQiu = 4'b0010;
+                    NextSpeaker = 1'b1;
+                end
+                else begin
+                    NextState = s0;
+                end
+            end
+            
+            s1: begin // A发球
+                NextFaQiu = 4'b0001;
+                if (LED == 8'b00000000) begin
+                    NextLED = 8'b10000000; // 最左边灯亮，A发球
+                end
+                NextState = s2;
+            end
+            
+            s2: begin // 球从A向B移动
+                NextFaQiu = 4'b0001;
+                if (LED == 8'b00000001) begin
+                    // 球到达B方边界，等待B接球
+                    NextState = s3;
+                    NextLED = 8'b00000000;
+                    timer_enable = 1'b1; // 启动接球计时
+                end
+                else if (KeyB) begin
+                    // B提前按键，犯规，A得分
+                    score_a = score_a + 1;
+                    NextState = s1; // A继续发球
+                    NextLED = 8'b00000000;
+                    NextSpeaker = 1'b1;
+                end
+                else begin
+                    // 正常移动
+                    NextLED = LED >> 1;
+                    NextState = s2;
+                end
+            end
+            
+            s3: begin // 判断B是否接球
+                NextFaQiu = 4'b0010;
+                if (KeyB && timer < 8'd50) begin
+                    // B在规定时间内接球成功
+                    NextState = s4; // B发球
+                    NextLED = 8'b00000001;
+                    timer_enable = 1'b0;
+                end
+                else if (timer >= 8'd50) begin
+                    // B未在规定时间内接球，A得分
+                    score_a = score_a + 1;
+                    NextState = s1; // A继续发球
+                    NextLED = 8'b00000000;
+                    NextSpeaker = 1'b1;
+                    timer_enable = 1'b0;
+                end
+                else begin
+                    NextState = s3; // 继续等待
+                end
+            end
+            
+            s4: begin // B发球
+                NextFaQiu = 4'b0010;
+                if (LED == 8'b00000000) begin
+                    NextLED = 8'b00000001; // 最右边灯亮，B发球
+                end
+                NextState = s5;
+            end
+            
+            s5: begin // 球从B向A移动
+                NextFaQiu = 4'b0010;
+                if (LED == 8'b10000000) begin
+                    // 球到达A方边界，等待A接球
+                    NextState = s6;
+                    NextLED = 8'b00000000;
+                    timer_enable = 1'b1; // 启动接球计时
+                end
+                else if (KeyA) begin
+                    // A提前按键，犯规，B得分
+                    score_b = score_b + 1;
+                    NextState = s4; // B继续发球
+                    NextLED = 8'b00000000;
+                    NextSpeaker = 1'b1;
+                end
+                else begin
+                    // 正常移动
+                    NextLED = LED << 1;
+                    NextState = s5;
+                end
+            end
+            
+            s6: begin // 判断A是否接球
+                NextFaQiu = 4'b0001;
+                if (KeyA && timer < 8'd50) begin
+                    // A在规定时间内接球成功
+                    NextState = s1; // A发球
+                    NextLED = 8'b10000000;
+                    timer_enable = 1'b0;
+                end
+                else if (timer >= 8'd50) begin
+                    // A未在规定时间内接球，B得分
+                    score_b = score_b + 1;
+                    NextState = s4; // B继续发球
+                    NextLED = 8'b00000000;
+                    NextSpeaker = 1'b1;
+                    timer_enable = 1'b0;
+                end
+                else begin
+                    NextState = s6; // 继续等待
+                end
+            end
+            
+            default: begin
+                NextState = s0;
+                NextLED = 8'b00000000;
+                NextFaQiu = 4'b0000;
+            end
+        endcase
+    end
+endmodule
